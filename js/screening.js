@@ -14,8 +14,11 @@ const bottomEntryDateSelect = document.getElementById("bottomEntryDateSelect"); 
 const distributionDateSelect = document.getElementById("distributionDateSelect"); // 売り抜け検出（日足）用
 
 // お気に入りモードで実行できるモードの一覧（表示順もこの並びに従う）。
-// heuristics・compare は対象外（理由は main.py の ALLOWED_FAVORITE_MODES を参照）。
-const FAVORITE_MODES = ["ratio", "date", "dateDown", "block", "marginBb"];
+// compare・symbolSearch は対象外（理由は main.py の ALLOWED_FAVORITE_MODES を参照）。
+const FAVORITE_MODES = [
+  "ratio", "date", "dateDown", "block", "marginBb",
+  "shortEntry", "bottomEntry", "distribution", "heuristics",
+];
 
 const FAVORITE_MODE_LABELS = {
   ratio: "出来高×上髭",
@@ -23,6 +26,31 @@ const FAVORITE_MODE_LABELS = {
   dateDown: "値下がり率ランキング",
   block: "超大口検出",
   marginBb: "信用倍率×ボリンジャー",
+  shortEntry: "空売りエントリー",
+  bottomEntry: "下げ止まり買い",
+  distribution: "売り抜け検出（日足）",
+  heuristics: "経験則判定（heuristics）",
+};
+
+// select の値をそのまま API パラメータとして送るモードの「パラメータ名 → 要素 id」。
+// collectFavoriteParams()（保存時に読む）と buildFavoriteQueryParams()（実行時に
+// 送るキーの許可リスト）の両方がこの定義を参照する。startScreening() 側の同等の
+// 対応表とは意図的に別管理（favorite 側の独立性を保つ。仕様書の favorite.execution を参照）。
+const FAVORITE_SELECT_PARAM_IDS = {
+  bottomEntry: {
+    bottom: "bottomEntryBottomSelect",
+    min_drop: "bottomEntryMinDropSelect",
+    min_climax_ratio: "bottomEntryMinClimaxRatioSelect",
+    min_climax_drop: "bottomEntryMinClimaxDropSelect",
+    max_retest_vol: "bottomEntryMaxRetestVolSelect",
+  },
+  distribution: {
+    min_market_cap: "distributionMinMarketCapSelect",
+    min_vol_ratio: "distributionMinVolRatioSelect",
+    min_body_drop: "distributionMinBodyDropSelect",
+    max_high_gap: "distributionMaxHighGapSelect",
+    min_rise: "distributionMinRiseSelect",
+  },
 };
 
 // お気に入り実行時、モードごとに「最新の日付」を取得する日付セレクタ。
@@ -35,6 +63,10 @@ const FAVORITE_MODE_DATE_SELECT = {
   dateDown: dateDownSelect,
   block: blockDateSelect,
   marginBb: marginBbDateSelect,
+  shortEntry: shortEntryDateSelect,
+  bottomEntry: bottomEntryDateSelect,
+  distribution: distributionDateSelect,
+  heuristics: heuristicsDateSelect,
 };
 
 const loadingOverlay = document.getElementById("loadingOverlay");
@@ -1734,6 +1766,31 @@ function collectFavoriteParams(mode) {
       exclude_markets: getExcludeMarkets("marginBbConditions"),
     };
   }
+  if (mode === "shortEntry") {
+    return {
+      stage: document.getElementById("shortEntryStageSelect")?.value ?? "all",
+      exclude_markets: getExcludeMarkets("shortEntryConditions"),
+    };
+  }
+  if (mode === "bottomEntry" || mode === "distribution") {
+    // 画面のスクリーニング条件（各 select の値。要素は id で特定する）も保存対象にする
+    // （通常実行と favorite 実行の結果を一致させるため）。
+    const params = {};
+    if (mode === "bottomEntry") {
+      params.stage = document.getElementById("bottomEntryStageSelect")?.value ?? "all";
+    }
+    for (const [param, elementId] of Object.entries(FAVORITE_SELECT_PARAM_IDS[mode])) {
+      params[param] = document.getElementById(elementId)?.value ?? "";
+    }
+    params.exclude_markets = getExcludeMarkets(`${mode}Conditions`);
+    return params;
+  }
+  if (mode === "heuristics") {
+    return {
+      codes: document.getElementById("heuristicsCodes").value.trim(),
+      exclude_markets: getExcludeMarkets("heuristicsConditions"),
+    };
+  }
   return {};
 }
 
@@ -1880,6 +1937,30 @@ function buildFavoriteQueryParams(mode, targetDate, p) {
     params.set("min_buy_balance", p.min_buy_balance);
     params.set("bb_zone", p.bb_zone);
     if (p.exclude_markets) params.set("exclude_markets", p.exclude_markets);
+
+  } else if (mode === "shortEntry") {
+    params.set("mode", "short_entry");
+    params.set("target_date", targetDate);
+    params.set("stage", p.stage || "all");
+    if (p.exclude_markets) params.set("exclude_markets", p.exclude_markets);
+
+  } else if (mode === "bottomEntry" || mode === "distribution") {
+    params.set("mode", mode === "bottomEntry" ? "bottom_entry" : "distribution");
+    params.set("target_date", targetDate);
+    if (mode === "bottomEntry") params.set("stage", p.stage || "all");
+    // 送るキーは FAVORITE_SELECT_PARAM_IDS の許可リストに限る（保存データの任意キーは送らない）。
+    // 未保存・空の項目は省略し、バックエンドの既定値に任せる。
+    for (const param of Object.keys(FAVORITE_SELECT_PARAM_IDS[mode])) {
+      const v = p[param];
+      if (v !== undefined && v !== null && v !== "") params.set(param, v);
+    }
+    if (p.exclude_markets) params.set("exclude_markets", p.exclude_markets);
+
+  } else if (mode === "heuristics") {
+    params.set("mode", "heuristics");
+    params.set("target_date", targetDate);
+    if (p.codes) params.set("codes", p.codes);
+    if (p.exclude_markets) params.set("exclude_markets", p.exclude_markets);
   }
 
   return params;
@@ -1893,8 +1974,11 @@ function buildFavoriteQueryParams(mode, targetDate, p) {
 async function runFavoriteQuery(mode, params) {
   const dateSelectEl = FAVORITE_MODE_DATE_SELECT[mode];
   const targetDate = dateSelectEl?.options[0]?.value;
-  if (!targetDate) {
-    return { error: "日付を取得できませんでした（/dates の読み込みが完了していない可能性があります）。" };
+  // 日付セレクタは読み込み中・取得失敗時に「読み込み中...」等の非日付値を持つため、
+  // YYYYMMDD 形式かどうかまで確認する（heuristics・shortEntry 等は日付一覧を
+  // GitHub API から取得するため、/dates より読み込み完了が遅れやすい）。
+  if (!/^\d{8}$/.test(targetDate ?? "")) {
+    return { error: "日付を取得できませんでした（日付一覧の読み込みが完了していない可能性があります）。" };
   }
 
   const url = new URL("/screening", API_BASE_URL);
@@ -1908,7 +1992,15 @@ async function runFavoriteQuery(mode, params) {
     if (!data.status || data.status !== "ok") {
       return { error: data.detail || data.error || `HTTP ${res.status}` };
     }
-    return { results: data.data, targetDate, marginDate: data.margin_date };
+    // heuristics のみ data が { up, down } のため、startScreening() と同じ形
+    // （トレンド・スコアを付与して up → down の順に連結）へ変換する。
+    const results = mode === "heuristics"
+      ? [
+          ...(data.data.up ?? []).map(r => ({ ...r, トレンド: "up", スコア: r["アップスコア"] })),
+          ...(data.data.down ?? []).map(r => ({ ...r, トレンド: "down", スコア: r["ダウンスコア"] })),
+        ]
+      : data.data;
+    return { results, targetDate, marginDate: data.margin_date, truncated: data.truncated };
   } catch (e) {
     return { error: String(e) };
   }
@@ -2014,7 +2106,7 @@ function renderFavoriteResults(sections) {
 
 /**
  * favorite モードの1セクション（1モードぶん）のDOM要素を組み立てる。
- * @param {object} section - { mode, results, error, targetDate, marginDate }
+ * @param {object} section - { mode, results, error, targetDate, marginDate, truncated }
  * @param {number} index - #favoriteResultsContainer 内での通し番号（id の一意化に使用）
  * @returns {{ sectionEl: HTMLElement, populate: () => void }}
  *   sectionEl：DOM へ接続するための骨組み（見出し・空のテーブル構造）。
@@ -2022,7 +2114,7 @@ function renderFavoriteResults(sections) {
  *   （updateTableHeader()/showResults() 等が内部で document.getElementById() を
  *   使うため、呼び出し時点で sectionEl が DOM に接続されている必要がある）。
  */
-function buildFavoriteSectionEl({ mode, results, error, targetDate, marginDate }, index) {
+function buildFavoriteSectionEl({ mode, results, error, targetDate, marginDate, truncated }, index) {
   const label = targetDate ? makeDateLabel(targetDate) : "";
 
   // 単一テーブルの id 命名規則（resultXxx）に合わせつつ、セクションごとに一意にする
@@ -2049,6 +2141,14 @@ function buildFavoriteSectionEl({ mode, results, error, targetDate, marginDate }
     countEl.textContent = `${results.length} 件`;
     if (mode === "marginBb" && marginDate) {
       countEl.textContent += `（信用取引データ：${makeDateLabel(marginDate)}分）`;
+    }
+    // 通常実行（startScreening）の件数ラベルと同じ補足を付ける（textContent のみ使用）
+    if (mode === "shortEntry" || mode === "bottomEntry") {
+      const entryCount = results.filter(r => r.ステージ === "entry").length;
+      countEl.textContent += `（エントリー：${entryCount}件／監視：${results.length - entryCount}件）`;
+    }
+    if (mode === "distribution" && truncated) {
+      countEl.textContent += `（上限${results.length}件で打ち切り）`;
     }
     headingEl.appendChild(countEl);
 
