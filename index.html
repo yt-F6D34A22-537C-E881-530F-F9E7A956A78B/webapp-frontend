@@ -171,19 +171,19 @@
         </label>
         <label class="mode-tab">
           <input type="radio" name="searchMode" value="shortEntry">
-          <span>空売りエントリー</span>
+          <span>空売りエントリー<span data-role="favorite-tab-mark" data-favorite-mode="shortEntry"></span></span>
         </label>
         <label class="mode-tab">
           <input type="radio" name="searchMode" value="bottomEntry">
-          <span>下げ止まり買い</span>
+          <span>下げ止まり買い<span data-role="favorite-tab-mark" data-favorite-mode="bottomEntry"></span></span>
         </label>
         <label class="mode-tab">
           <input type="radio" name="searchMode" value="distribution">
-          <span>売り抜け検出（日足）</span>
+          <span>売り抜け検出（日足）<span data-role="favorite-tab-mark" data-favorite-mode="distribution"></span></span>
         </label>
         <label class="mode-tab">
           <input type="radio" name="searchMode" value="heuristics">
-          <span>経験則判定（heuristics）</span>
+          <span>経験則判定（heuristics）<span data-role="favorite-tab-mark" data-favorite-mode="heuristics"></span></span>
         </label>
         <label class="mode-tab">
           <input type="radio" name="searchMode" value="compare">
@@ -272,7 +272,7 @@
 
         <!-- モード：空売りエントリー検出（ヘッド・アンド・ショルダーズ・トップ形成後に50日線で反発が失敗した日を検出）。
              scripts/short_entry.js が生成した日次アーカイブ（data/short_entry/）を参照する。
-             favorite 対象外（☆ボタンなし）。詳細は仕様書.md を参照 -->
+             favorite 対象（☆ボタンあり）。詳細は仕様書.md を参照 -->
         <div class="mode-panel" data-mode="shortEntry">
           <div class="mode-conditions" id="shortEntryConditions">
             <label>日付
@@ -285,12 +285,14 @@
               </select>
             </label>
             <div data-exclude-markets-slot></div>
+
+            <button type="button" id="shortEntryFavoriteBtn" class="btn ghost favorite-toggle-btn" data-favorite-mode="shortEntry" data-role="favorite-toggle-btn" title="お気に入りに登録">☆</button>
           </div>
         </div>
 
         <!-- モード：下げ止まり買い（投げ売り後の2番底・3番底の確認を、接近・底確認中・エントリーの段階で検出）。
              scripts/bottom_entry.js が生成した日次アーカイブ（data/bottom_entry/）を参照する。
-             favorite 対象外（☆ボタンなし）。詳細は仕様書.md を参照 -->
+             favorite 対象（☆ボタンあり）。詳細は仕様書.md を参照 -->
         <div class="mode-panel" data-mode="bottomEntry">
           <div class="mode-conditions" id="bottomEntryConditions">
             <label>日付
@@ -341,13 +343,15 @@
               </select>
             </label>
             <div data-exclude-markets-slot></div>
+
+            <button type="button" id="bottomEntryFavoriteBtn" class="btn ghost favorite-toggle-btn" data-favorite-mode="bottomEntry" data-role="favorite-toggle-btn" title="お気に入りに登録">☆</button>
           </div>
         </div>
 
         <!-- モード：売り抜け検出（日足。高値圏で出来高を伴う大陰線が出現した日を検出）。
              1分足ベースの「超大口検出（block）」とは別モード。
              scripts/distribution.js が生成した日次アーカイブ（data/distribution/）を参照する。
-             favorite 対象外（☆ボタンなし）。詳細は仕様書.md を参照 -->
+             favorite 対象（☆ボタンあり）。詳細は仕様書.md を参照 -->
         <div class="mode-panel" data-mode="distribution">
           <div class="mode-conditions" id="distributionConditions">
             <label>日付
@@ -396,6 +400,8 @@
               </select>
             </label>
             <div data-exclude-markets-slot></div>
+
+            <button type="button" id="distributionFavoriteBtn" class="btn ghost favorite-toggle-btn" data-favorite-mode="distribution" data-role="favorite-toggle-btn" title="お気に入りに登録">☆</button>
           </div>
         </div>
 
@@ -423,6 +429,8 @@
               <input id="heuristicsCodes" type="text" placeholder="例: 7203,9984" disabled>
             </label>
             <div data-exclude-markets-slot></div>
+
+            <button type="button" id="heuristicsFavoriteBtn" class="btn ghost favorite-toggle-btn" data-favorite-mode="heuristics" data-role="favorite-toggle-btn" title="お気に入りに登録">☆</button>
           </div>
         </div>
 
@@ -479,7 +487,7 @@
 
         <!-- モード：お気に入り（2026-09 追加。各モードの☆ボタンで保存した条件を、
              実行のたびに最新の日付で一括実行する。対象外のモード（compare・
-             heuristics）とその理由は screening.js の FAVORITE_MODES 定義・
+             symbolSearch）とその理由は screening.js の FAVORITE_MODES 定義・
              main.py の ALLOWED_FAVORITE_MODES を参照。 -->
         <div class="mode-panel" data-mode="favorite">
           <div class="mode-conditions" id="favoriteConditions">
