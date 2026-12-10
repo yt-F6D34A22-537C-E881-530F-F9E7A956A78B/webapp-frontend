@@ -1534,7 +1534,7 @@ thead[aria-hidden="true"] th {
     height: 22px;
   }
 
-  /* お気に入りモード（heuristics を含まない）の各セクションにも同じ行高を適用する
+  /* お気に入りモードの各セクションにも同じ行高を適用する
      （2026-09 追加） */
   .favorite-section .table-scroll-outer .result-table tbody tr {
     height: 22px;
@@ -1631,6 +1631,53 @@ thead[aria-hidden="true"] th {
      巻き込まずに縮小できる）。2026-07 追加。 */
   #resultTable td[data-rule-key] {
     min-width: 30px;
+  }
+
+  /* お気に入りモードの heuristics セクション（ID セレクタが効かないため、
+     構造セレクタで同じ調整を適用する。data-heuristics-* / data-rule-key は
+     heuristics の表にしか付かないため、他モードのセクションには影響しない）。
+     body[data-search-mode] は favorite モード中は "favorite" になるため、
+     フォント縮小の対象判定は :has() で行う。 */
+  .favorite-section .table-scroll-outer .result-table th[data-heuristics-trend-col],
+  .favorite-section .table-scroll-outer .result-table td[data-heuristics-trend-col] {
+    min-width: 30px;
+    max-width: 30px;
+  }
+
+  .favorite-section .table-scroll-outer .result-table th[data-heuristics-score-col],
+  .favorite-section .table-scroll-outer .result-table td[data-heuristics-score-col] {
+    min-width: 26px;
+  }
+
+  .favorite-section .table-scroll-outer .result-table th[data-heuristics-score-col] {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 9px;
+    letter-spacing: 1px;
+    padding: 4px 2px;
+  }
+
+  .favorite-section .table-scroll-outer .result-table td[data-rule-key] {
+    min-width: 30px;
+  }
+
+  .favorite-section:has([data-heuristics-trend-col]) .table-header-sticky th {
+    font-size: 7px;
+    padding: 2px 2px;
+  }
+
+  .favorite-section:has([data-heuristics-trend-col]) .table-header-sticky thead tr:nth-child(2) th {
+    font-size: 6px;
+    padding: 2px 1px;
+  }
+
+  .favorite-section:has([data-heuristics-trend-col]) .fixed-col {
+    font-size: 8px;
+  }
+
+  .favorite-section:has([data-heuristics-trend-col]) .table-scroll-outer .result-table td {
+    font-size: 7px;
+    padding: 2px 2px;
   }
 
   /* ----------------------------------------
