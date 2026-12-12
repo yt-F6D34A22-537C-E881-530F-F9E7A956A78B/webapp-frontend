@@ -17,5 +17,13 @@
     "min_climax_drop": "10",
     "max_retest_vol": "50",
     "exclude_markets": "ETF・ETN"
+  },
+  "distribution": {
+    "min_market_cap": "0",
+    "min_vol_ratio": "2",
+    "min_body_drop": "3",
+    "max_high_gap": "10",
+    "min_rise": "20",
+    "exclude_markets": "ETF・ETN"
   }
 }
