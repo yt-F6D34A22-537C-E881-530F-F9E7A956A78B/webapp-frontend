@@ -8,5 +8,14 @@
   "shortEntry": {
     "stage": "all",
     "exclude_markets": "ETF・ETN"
+  },
+  "bottomEntry": {
+    "stage": "all",
+    "bottom": "all",
+    "min_drop": "15",
+    "min_climax_ratio": "3",
+    "min_climax_drop": "10",
+    "max_retest_vol": "50",
+    "exclude_markets": "ETF・ETN"
   }
 }
