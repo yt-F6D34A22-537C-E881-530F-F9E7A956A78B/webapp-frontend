@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>市場騰落（値上がり・値下がり／業種別／市場への寄与度）</title>
+  <link rel="icon" href="../assets/favicon.ico">
+  <link rel="stylesheet" href="../assets/fonts/fonts.css">
+  <link rel="stylesheet" href="../css/style.css">
+  <!-- 市場騰落ページ専用。style.css は変更しない（2026-12 追加） -->
+  <link rel="stylesheet" href="../css/breadth.css">
+  <script src="../libs/lightweight-charts.standalone.production.js"></script>
+  <script type="module" src="../js/breadth/breadth-main.js"></script>
+</head>
+<body>
+  <div class="app-container breadth-page">
+    <!-- ローディングオーバーレイ（style.css の .loading-overlay / .spinner を再利用。通信関数が表示・非表示を制御する） -->
+    <div id="breadthLoadingOverlay" class="loading-overlay hidden">
+      <div class="spinner"></div>
+      <p>データ取得中…</p>
+    </div>
+
+    <header class="app-header">
+      <h1>市場騰落</h1>
+      <nav class="app-header-nav"><a href="../index.html">スクリーニングへ戻る</a></nav>
+    </header>
+
+    <!-- 表示条件：日付と足（値上がり・値下がりの比較基準を「前日／前週末／前月末」から選ぶ） -->
+    <section class="breadth-controls">
+      <label>日付 <select id="breadthDateSelect"></select></label>
+      <label><input type="radio" name="breadthPeriod" value="1d" checked> 日足（前営業日比）</label>
+      <label><input type="radio" name="breadthPeriod" value="1wk"> 週足（前週末比）</label>
+      <label><input type="radio" name="breadthPeriod" value="1mo"> 月足（前月末比）</label>
+      <p id="breadthStatusEl" class="breadth-status" role="status"></p>
+      <p id="breadthWarningEl" class="breadth-warning"></p>
+    </section>
+
+    <section>
+      <h2>市場別の値上がり・値下がり</h2>
+      <div class="breadth-table-wrap">
+        <table class="breadth-table">
+          <thead><tr>
+            <th>市場</th><th>値上がり</th><th>値下がり</th><th>変わらず</th><th>比較不能</th>
+            <th>値上がり率</th><th>値下がり率</th><th>加重騰落率</th><th>チャート</th>
+          </tr></thead>
+          <tbody id="breadthMarketBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>業種別（東証33業種）</h2>
+      <label>市場
+        <select id="breadthSectorMarketSelect">
+          <option value="プライム">プライム</option>
+          <option value="スタンダード">スタンダード</option>
+          <option value="グロース">グロース</option>
+        </select>
+      </label>
+      <div class="breadth-table-wrap">
+        <table class="breadth-table">
+          <thead><tr>
+            <th>業種</th><th>値上がり</th><th>値下がり</th><th>変わらず</th><th>比較不能</th>
+            <th>値上がり率</th><th>値下がり率</th><th>加重騰落率</th><th>チャート</th>
+          </tr></thead>
+          <tbody id="breadthSectorBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>市場全体への寄与度（時価総額ベース）</h2>
+      <label>市場
+        <select id="breadthContribMarketSelect">
+          <option value="プライム">プライム</option>
+          <option value="スタンダード">スタンダード</option>
+          <option value="グロース">グロース</option>
+        </select>
+      </label>
+      <button type="button" data-role="breadth-chart-open" data-chart-kind="contrib">寄与度の推移チャート</button>
+      <p id="breadthContribSummaryEl"></p>
+      <div class="breadth-contrib-grid">
+        <div class="breadth-table-wrap">
+          <h3>押し下げ上位</h3>
+          <table class="breadth-table">
+            <thead><tr><th>銘柄</th><th>コード</th><th>寄与度（%ポイント）</th></tr></thead>
+            <tbody id="breadthContribDownBody"></tbody>
+          </table>
+        </div>
+        <div class="breadth-table-wrap">
+          <h3>押し上げ上位</h3>
+          <table class="breadth-table">
+            <thead><tr><th>銘柄</th><th>コード</th><th>寄与度（%ポイント）</th></tr></thead>
+            <tbody id="breadthContribUpBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="breadth-notes">
+      <h2>集計の前提</h2>
+      <ul>
+        <li>終値は ohlcv アーカイブ（株式分割・権利落ち未調整）。前日比 ±40% 超は分割・併合の疑いとして「比較不能」に分け、率の分母にも含めません。取引所公表値と数銘柄〜数十銘柄の差が出ることがあります。</li>
+        <li>率の分母は「値上がり＋値下がり＋変わらず」です。</li>
+        <li>加重騰落率は発行済株式数による時価総額加重で、東証33業種指数（浮動株調整）とは一致しません。</li>
+        <li>寄与度は、銘柄の時価総額の増減を基準日の市場全体の時価総額で割った値（%ポイント）で、全銘柄の合計が市場の加重騰落率になります。発行済株式数ベースで浮動株調整はなく、TOPIX や日経平均への寄与度とは一致しません。</li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- 推移チャート（日足・週足・月足）。表示切替は hidden 属性。足の radio は index.html のチャートと衝突しない name を使う -->
+  <div id="breadthChartModal" class="breadth-chart-modal" hidden>
+    <div id="breadthChartBackdrop" class="breadth-chart-backdrop"></div>
+    <div class="breadth-chart-panel" role="dialog" aria-modal="true" aria-labelledby="breadthChartTitle">
+      <div class="breadth-chart-header">
+        <strong id="breadthChartTitle"></strong>
+        <span class="timeframe-selector">
+          <label><input type="radio" name="breadthTimeframe" value="1d" checked> 日足</label>
+          <label><input type="radio" name="breadthTimeframe" value="1wk"> 週足</label>
+          <label><input type="radio" name="breadthTimeframe" value="1mo"> 月足</label>
+        </span>
+        <button id="breadthChartCloseBtn" type="button" class="btn ghost" aria-label="閉じる">✕</button>
+      </div>
+      <div id="breadthChartLoadingOverlay" class="loading-overlay hidden">
+        <div class="spinner"></div>
+        <p>チャートデータ取得中…</p>
+      </div>
+      <p id="breadthChartStatusEl" class="breadth-status" role="status"></p>
+      <div id="breadthChartContainer"></div>
+    </div>
+  </div>
+</body>
+</html>

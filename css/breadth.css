@@ -1,0 +1,23 @@
+/* pages/breadth.html（市場騰落）専用。style.css は変更せず、quiz.css・notes.css と同じく追加ファイルとして分離する。 */
+.breadth-page section { margin-block: 1.5rem; }
+.breadth-controls { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; }
+.breadth-status, .breadth-warning { margin: 0; font-size: .9rem; }
+.breadth-warning { color: #b26a00; }
+.breadth-table-wrap { overflow-x: auto; }
+.breadth-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.breadth-table th, .breadth-table td { padding: .35rem .6rem; border-bottom: 1px solid rgba(128, 128, 128, .3); text-align: right; white-space: nowrap; }
+.breadth-table th:first-child { text-align: left; }
+.breadth-contrib-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; }
+/* 上昇・下落の配色（値保持型の data-direction。JS からは参照しない）。色は chart-theme.js の candleUp / candleDown に合わせる */
+.breadth-table [data-direction="up"] { color: #D93A3A; }
+.breadth-table [data-direction="down"] { color: #2C63C4; }
+/* 推移チャートのモーダル */
+.breadth-chart-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+.breadth-chart-modal[hidden] { display: none; }
+.breadth-chart-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
+.breadth-chart-panel { position: relative; width: min(960px, 96vw); background: #ffffff; /* chart-theme.js の THEMES.light.background と同じ（チャートの背景色と揃える） */ padding: .75rem; border-radius: 8px; }
+.breadth-chart-header { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
+#breadthChartContainer { width: 100%; height: min(520px, 70vh); }
+/* ローディングオーバーレイ（style.css の .loading-overlay / .spinner を再利用）。親の枠に重ねるため位置だけ指定する */
+.breadth-page { position: relative; }
+#breadthLoadingOverlay, #breadthChartLoadingOverlay { position: absolute; inset: 0; z-index: 10; }
