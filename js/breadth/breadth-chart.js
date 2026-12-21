@@ -9,6 +9,8 @@
 import { getTheme, formatTickMark, PANE_STRETCH } from "../chart/chart-theme.js";
 import { setOverlay } from "./breadth-dom.js";
 
+const RATE_PRECISION = 1;       // 率（%）の価格軸の小数桁
+const SMALL_PRECISION = 2;      // 加重騰落率・寄与度（%ポイント）。0.1 未満の値が主役のため、率より1桁細かくする
 const MAIN_LINE_WIDTH = 2;      // 主役の系列（値上がり率・値下がり率など）。chart-theme.js の LINE_WIDTH は脇役用の 1px
 const SUB_PANE_INDEX = 1;
 
@@ -34,22 +36,22 @@ export function buildChartSpec(kind, bars, theme) {
     return {
       unit: "%ポイント",
       main: [
-        { type: "line", name: "上位5社 押し上げ", color: up, data: points(bars, (b) => b.contrib_top_up_sum) },
-        { type: "line", name: "上位5社 押し下げ", color: down, data: points(bars, (b) => b.contrib_top_down_sum) },
+        { type: "line", name: "上位5社 押し上げ", color: up, precision: SMALL_PRECISION, data: points(bars, (b) => b.contrib_top_up_sum) },
+        { type: "line", name: "上位5社 押し下げ", color: down, precision: SMALL_PRECISION, data: points(bars, (b) => b.contrib_top_down_sum) },
       ],
       sub: [
-        { type: "histogram", name: "市場全体の変化(加重)", data: points(bars, (b) => b.wret, (b) => signColor(b.wret)) },
+        { type: "histogram", name: "市場全体の変化(加重)", precision: SMALL_PRECISION, data: points(bars, (b) => b.wret, (b) => signColor(b.wret)) },
       ],
     };
   }
   return {
     unit: "%",
     main: [
-      { type: "line", name: "値上がり率", color: up, data: points(bars, (b) => ratio(b.up, b)) },
-      { type: "line", name: "値下がり率", color: down, data: points(bars, (b) => ratio(b.down, b)) },
+      { type: "line", name: "値上がり率", color: up, precision: RATE_PRECISION, data: points(bars, (b) => ratio(b.up, b)) },
+      { type: "line", name: "値下がり率", color: down, precision: RATE_PRECISION, data: points(bars, (b) => ratio(b.down, b)) },
     ],
     sub: [
-      { type: "histogram", name: "時価総額加重騰落率", data: points(bars, (b) => b.wret, (b) => signColor(b.wret)) },
+      { type: "histogram", name: "時価総額加重騰落率", precision: SMALL_PRECISION, data: points(bars, (b) => b.wret, (b) => signColor(b.wret)) },
     ],
   };
 }
@@ -91,7 +93,8 @@ export function createBreadthChart(deps) {
     chart.timeScale().applyOptions({ tickMarkFormatter: formatTickMark });
 
     const add = (def, paneIndex) => {
-      const common = { title: def.name, priceFormat: { type: "price", precision: 1, minMove: 0.1 } };
+      const precision = def.precision ?? RATE_PRECISION;
+      const common = { title: def.name, priceFormat: { type: "price", precision, minMove: 10 ** -precision } };
       const series = def.type === "histogram"
         ? chart.addSeries(LW.HistogramSeries, common, paneIndex)
         : chart.addSeries(LW.LineSeries, { ...common, color: def.color, lineWidth: MAIN_LINE_WIDTH }, paneIndex);

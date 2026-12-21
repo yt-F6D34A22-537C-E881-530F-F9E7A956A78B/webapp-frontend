@@ -81,7 +81,7 @@ export function renderContributors({ summaryEl, downBody, upBody }, contrib, top
   const row = (r) => createEl("tr", {}, [
     createEl("th", { text: r[1] ?? r[0], attrs: { scope: "row" } }),
     createEl("td", { text: r[0] }),
-    numCell(fmtSigned(r[2], 2), directionOf(r[2])),
+    numCell(fmtSigned(r[2], 3), directionOf(r[2])),   // 寄与度は小数3桁（アーカイブの精度）
   ]);
   if (!contrib) {
     summaryEl.textContent = "寄与度はありません（発行済株式数が無い、または基準日が無い期間です）。";
@@ -94,7 +94,7 @@ export function renderContributors({ summaryEl, downBody, upBody }, contrib, top
   const share = contrib.total_pct !== 0 ? (top / contrib.total_pct) * 100 : null;
   const verb = contrib.total_pct >= 0 ? "押し上げ" : "押し下げ";
   summaryEl.textContent =
-    `市場全体の変化（時価総額加重）は ${fmtSigned(contrib.total_pct, 2)}%。上位${topN}社で ${fmtSigned(top, 2)}%ポイントを${verb}` +
+    `市場全体の変化（時価総額加重）は ${fmtSigned(contrib.total_pct, 2)}%。上位${topN}社で ${fmtSigned(top, 3)}%ポイントを${verb}` +
     (share === null ? "" : `（変化の ${share.toFixed(0)}%）`) + "。";
   downBody.replaceChildren(...contrib.top_down.slice(0, topN).map(row));
   upBody.replaceChildren(...contrib.top_up.slice(0, topN).map(row));
