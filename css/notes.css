@@ -3,87 +3,18 @@
    ・色・フォント・シャドウ・角丸は style.css の :root のトークンを再利用する。
      新規の色のハードコード値は定義しない（:root へのトークン追加もしない）。
    ・style.css は変更していない（review.css・quiz.css・info-modal.css と同じ追加ファイル）。
-   ・JS が付ける data-current（絞り込みボタンの選択中。フラグ型）・
-     data-tone（info / caution。値保持型）は CSS 専用フック。
-   ・要素の表示切替は hidden 属性。.notes-entry などには display を指定しない
-     （指定すると hidden 属性が負けるため）。
+   ・2026-12：学びの棚（review.css）を併合。目次・タブ・リーダー・しおり／メモ一覧・編集モーダルの
+     スタイルを review.css から移した（接頭辞 review- → notes-）。review.css は削除した。
+     一覧（<details>）と絞り込みのスタイル（.notes-list・.notes-entry・.notes-filter-* 等）は、
+     目次＋1件表示のリーダーへ変えたため削除した。
+   ・JS が付ける data-current（選択中。フラグ型）・data-open（目次の開閉。フラグ型）・
+     data-bookmarked（しおり。フラグ型）・data-tone（info / caution。値保持型）は CSS 専用フック。
+   ・要素の表示切替は style.css の .hidden ユーティリティ。display を指定する要素
+     （.notes-editor-modal）は、.hidden に負けないよう .notes-editor-modal.hidden を併記する。
    ============================================================ */
 
 .notes-hint {
   margin: 0 0 12px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-/* ---- 絞り込み：review.css の .review-tabs と同じ「非選択＝フラット」の見た目 ---- */
-.notes-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.notes-filter-btn {
-  padding: 10px 14px;
-  font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-muted);
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: var(--radius-input) var(--radius-input) 0 0;
-  margin-bottom: -1px;   /* .notes-filter-bar の border-bottom に重ねる */
-  cursor: pointer;
-  transition: color var(--transition-base), border-color var(--transition-base), background var(--transition-base);
-}
-
-.notes-filter-btn:hover {
-  color: var(--color-text-secondary);
-}
-
-.notes-filter-btn[data-current] {
-  color: var(--color-accent-primary-hover);
-  border-bottom-color: var(--color-accent-primary);
-  background: var(--color-accent-primary-bg);
-  box-shadow: var(--shadow-neumo-inset-tab);
-}
-
-/* ---- ノート（<details> の開閉。JS 不要） ---- */
-.notes-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.notes-entry {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-input);
-  background: var(--color-bg-table-row);
-  scroll-margin-top: 8px;   /* #note-xxx で開いたとき、上端にぴったり付かないように */
-}
-
-.notes-entry[open] {
-  box-shadow: var(--shadow-neumo-outset);
-}
-
-.notes-entry-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 14px;
-  cursor: pointer;
-}
-
-.notes-entry-title {
-  font-family: var(--font-serif);
-  font-weight: 700;
-  color: var(--color-accent-primary);
-}
-
-.notes-entry-source {
   font-size: 12px;
   color: var(--color-text-muted);
 }
@@ -183,18 +114,639 @@
   font-size: 12px;
   color: var(--color-accent-primary);
 }
+/* --- タブ切り替え ---
+   style.css の .mode-tabs / .mode-tab（スクリーニングページの検索モードタブ）
+   と同じ見た目・挙動にする。非アクティブは背景・影なしの完全フラット、
+   アクティブのみ下線＋淡い背景＋インセット影を付ける。 */
+.notes-tabs-card {
+  padding: 0 12px;
+}
 
-/* ---- モバイル：絞り込みは折り返さず横スクロール（review.css のタブと同じ方針） ---- */
+.notes-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.notes-tab-btn {
+  position: relative;
+  padding: 10px 16px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-input) var(--radius-input) 0 0;
+  margin-bottom: -1px; /* .notes-tabs の border-bottom に重ねて表示する */
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--transition-base), border-color var(--transition-base), background var(--transition-base);
+}
+
+.notes-tab-btn:hover {
+  color: var(--color-text-secondary);
+}
+
+/* data-current はJSが付け外しするフラグ属性（domHookAttributesのdata-<用途名>パターン）。
+   現在選択中のタブを見た目で示すためのCSS専用フック。 */
+.notes-tab-btn[data-current] {
+  color: var(--color-accent-primary-hover);
+  border-bottom-color: var(--color-accent-primary);
+  background: var(--color-accent-primary-bg);
+  box-shadow: var(--shadow-neumo-inset-tab);
+}
+
+/* --- 読むビューのレイアウト --- */
+.notes-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.notes-toc-card {
+  width: 260px;
+  flex: none;
+  position: sticky;
+  top: 16px;
+}
+
+.notes-reader-card {
+  flex: 1;
+  min-width: 0;
+  position: relative; /* #notesLoadingOverlay の基準 */
+}
+
+@media (max-width: 900px) {
+  .notes-layout {
+    flex-direction: column;
+    /* align-items: flex-start のままだと各カードが内容幅にしか広がらず、
+       .notes-toc-card 側の width:100% と box-sizing（content-box）の
+       組み合わせでカード横幅がコンテナ幅をはみ出していた（iPhone等の
+       狭い画面で顕在化）。stretch に変えることで、box-sizing を問わず
+       正しくコンテナ幅いっぱいに揃う。 */
+    align-items: stretch;
+  }
+  .notes-toc-card {
+    width: auto; /* デスクトップ用の width: 260px を打ち消し、stretch を効かせる */
+    position: static;
+  }
+}
+
+/* ----------------------------------------
+   スマホ対応（style.css の --bp-mobile: 600px に合わせる。iPhone 12 Pro
+   （390×844、CSSピクセル基準）での表示崩れの実機確認・修正、2026-09 追加）
+---------------------------------------- */
 @media (max-width: 600px) {
-  .notes-filter-bar {
+
+  /* --- タブ：3タブ化に伴い、折り返しではなく style.css の .mode-tabs と
+     同じ横スクロール方式に統一する（日本語ラベルの折り返しで縦長になるのを防ぐ） --- */
+  .notes-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
 
-  .notes-filter-btn {
+  .notes-tab-btn {
     flex-shrink: 0;
     white-space: nowrap;
+    padding: 10px 14px;
     font-size: 13px;
   }
+
+  /* --- 本文見出し：しおりボタンとタイトルが並ぶ行で、長いタイトルでも
+     ボタンが潰れず、タイトル側だけが折り返すようにする --- */
+  .notes-reader-headline {
+    align-items: flex-start;
+  }
+
+  .notes-entry-heading {
+    font-size: 20px;
+    line-height: 1.4;
+  }
+
+  .notes-bookmark-btn {
+    flex: none;
+    margin-top: 2px;
+  }
+
+  /* --- 目次項目：タイトルが2行になった場合に先頭ドットが中央寄せのまま
+     ずれて見えるため、先頭に揃える --- */
+  .notes-nav-item {
+    align-items: flex-start;
+  }
+
+  .notes-nav-item-bookmark {
+    margin-top: 6px;
+  }
+
+  /* --- 前後のノート移動：ラベルが長め（例：「← 前のノート」）のため、
+     横幅ギリギリで詰まらないようフォントサイズを少し落とす --- */
+  .notes-reader-foot {
+    font-size: 13px;
+  }
+
+  .notes-reader-foot .btn {
+    padding: 8px 10px;
+  }
+
+  /* --- メモ操作行：保存ボタンとステータス文言が同じ行で詰まりやすいため
+     折り返しを許可する --- */
+  .notes-memo-actions {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+
+/* --- 目次（大分類 → 中分類 → ノート。アコーディオン、2026-09 変更）
+   デフォルトはすべて閉じており、アクティブなノートの大分類・中分類だけを
+   自動で開く（scripts.notes.ui.nav.accordion を参照）。
+   大分類・中分類の見出しはクリック可能な <button> とし、開閉状態は
+   data-open（JSが付け外しするCSS専用フック。conventions.domHookAttributes
+   に準拠）で表現する。 --- */
+.notes-nav-major-title,
+.notes-nav-minor-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-input);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-sans); /* <button> の見た目リセット。文字はそれぞれ個別に上書きする */
+}
+
+.notes-nav-major-title:hover,
+.notes-nav-minor-title:hover {
+  background: var(--color-bg-mode-block);
+}
+
+.notes-nav-major-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-accent-primary);
+  margin: 20px 0 8px;
+  padding: 14px 4px 0 0;
+  border-top: 1px solid var(--color-border);
+}
+
+/* 最初の大分類だけ、上の余白・区切り線を付けない */
+.notes-nav-major:first-child .notes-nav-major-title {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.notes-nav-minor-title {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-weight: 700;
+  margin: 16px 0 6px;
+  padding: 2px 4px;
+}
+
+/* 各大分類内で最初の中分類だけ、大分類見出し直後の余白を詰める */
+.notes-nav-minor:first-child .notes-nav-minor-title {
+  margin-top: 0;
+}
+
+/* シェブロン（開閉の向きを示す三角アイコン）。閉:→ 開:↓ */
+.notes-nav-chevron {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transition: transform var(--transition-base);
+}
+
+.notes-nav-major-title[data-open] .notes-nav-chevron,
+.notes-nav-minor-title[data-open] .notes-nav-chevron {
+  transform: rotate(90deg);
+}
+
+/* 大分類・中分類それぞれの中身（中分類の一覧／ノートの一覧）。data-open が
+   無ければ非表示＝閉じた状態がデフォルト。 */
+.notes-nav-major-body,
+.notes-nav-minor-body {
+  display: none;
+}
+
+.notes-nav-major-body[data-open],
+.notes-nav-minor-body[data-open] {
+  display: block;
+}
+
+.notes-nav-major-body {
+  padding-left: 2px;
+}
+
+.notes-nav-minor-body {
+  padding-left: 14px;
+}
+
+.notes-add-btn {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.notes-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: var(--radius-input);
+  cursor: pointer;
+  font-size: 13.5px;
+  color: var(--color-text-secondary);
+}
+
+.notes-nav-item:hover {
+  background: var(--color-bg-mode-block);
+}
+
+/* data-current: 現在開いているノートの目次項目（CSS専用フック） */
+.notes-nav-item[data-current] {
+  background: var(--color-accent-primary-bg);
+  color: var(--color-accent-primary);
+  font-weight: 700;
+}
+
+.notes-nav-item-bookmark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* data-bookmarked: しおりが付いているノートの目印（CSS専用フック） */
+.notes-nav-item[data-bookmarked] .notes-nav-item-bookmark {
+  background: var(--color-accent-secondary);
+}
+
+/* --- 本文（読む） --- */
+.notes-reader-head {
+  max-width: 640px;
+  margin: 0 auto 20px;
+}
+
+.notes-breadcrumb {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin: 0 0 8px;
+}
+
+.notes-reader-headline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notes-entry-heading {
+  margin: 0;
+  font-size: 24px;
+}
+
+.notes-bookmark-btn {
+  color: var(--color-text-muted);
+  padding: 4px;
+}
+
+.notes-edit-btn {
+  color: var(--color-text-muted);
+  padding: 4px;
+  flex: none;
+}
+
+.notes-edit-btn:hover {
+  color: var(--color-accent-primary);
+}
+
+.notes-bookmark-btn svg {
+  transition: fill var(--transition-base), color var(--transition-base);
+}
+
+/* data-bookmarked: 現在開いているノートにしおりが付いているかどうか（CSS専用フック）。
+   枠線の色だけでなく内側も currentColor で塗りつぶし、視認性を上げる。 */
+.notes-bookmark-btn[data-bookmarked] {
+  color: var(--color-accent-secondary);
+}
+
+.notes-bookmark-btn[data-bookmarked] svg {
+  fill: currentColor;
+}
+
+.notes-meta {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  margin: 6px 0 0;
+}
+
+.notes-reader-foot {
+  max-width: 640px;
+  margin: 32px auto 0;
+  display: flex;
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+/* --- メモ --- */
+.notes-memo-block {
+  max-width: 640px;
+  margin: 28px auto 0;
+}
+
+.notes-memo-block h3 {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: var(--color-accent-primary);
+  margin: 0 0 8px;
+}
+
+.notes-memo-block textarea {
+  width: 100%;
+  min-height: 90px;
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-input);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  padding: 10px;
+  resize: vertical;
+  box-sizing: border-box; /* width:100% + padding/border による横はみ出し防止（iPhone等で顕在化） */
+}
+
+.notes-memo-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.notes-memo-status {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* --- しおり一覧ビュー --- */
+.notes-list-empty {
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+}
+
+.notes-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-input);
+  background: var(--color-bg-mode-block);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.notes-list-item:hover {
+  box-shadow: var(--shadow-neumo-outset);
+}
+
+.notes-list-item-path {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.notes-list-item-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: var(--color-accent-primary);
+}
+
+.notes-list-item-preview {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* ============================================================
+   ノートの追加・編集モーダル（2026-09 追加。2026-12 に学びの棚から移設）
+   style.css の .modal と同じ視覚言語（背景ぼかし・角丸カード・
+   scale-inアニメーション）を踏襲しつつ、チャートモーダル専用の
+   id（#chartHeaderLeft 等）には依存しない独立コンポーネントとして
+   notes.css 内に定義する。
+   ============================================================ */
+.notes-editor-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: var(--z-modal);
+}
+
+.notes-editor-modal.hidden {
+  display: none;
+}
+
+.notes-editor-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg-overlay);
+  backdrop-filter: blur(3px);
+}
+
+.notes-editor-content {
+  position: relative;
+  background: var(--color-bg-card);
+  border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-card-hover);
+  width: min(640px, 92vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  animation: modal-in 0.2s ease-out;
+  overflow: hidden;
+}
+
+.notes-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--color-border);
+  flex: none;
+}
+
+.notes-editor-header h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--color-accent-primary);
+}
+
+.notes-editor-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.notes-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.notes-editor-field input[type="text"],
+.notes-editor-field input[type="number"],
+.notes-editor-field textarea {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  color: var(--color-text-primary);
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-input);
+  padding: 8px 10px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.notes-editor-field textarea {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  resize: vertical;
+  min-height: 120px;
+}
+
+.notes-editor-preview {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-input);
+  padding: 12px 14px;
+  max-height: 160px;
+  overflow-y: auto;
+  background: var(--color-bg-mode-block);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.notes-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-top: 1px solid var(--color-border);
+  flex: none;
+}
+
+.notes-editor-footer-right {
+  display: flex;
+  gap: 10px;
+}
+
+.notes-editor-delete-btn {
+  color: #b23b3b;
+}
+
+.notes-editor-delete-btn:hover {
+  color: #8f2e2e;
+}
+
+/* --- ノートエディタ：画像アップロード（2026-12）
+   選択・貼り付けされた画像は、ブラウザ内で軽量化したうえで POST /notes/image により
+   assets/notes/ へ保存し、本文に画像行（![代替文](パス)）を足す。 --- */
+.notes-editor-image-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 56px;
+  padding: 14px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-input);
+  background: var(--color-bg-mode-block);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+  transition: border-color var(--transition-base), background var(--transition-base);
+}
+
+.notes-editor-image-dropzone:hover,
+.notes-editor-image-dropzone:focus-visible {
+  border-color: var(--color-accent-primary);
+  outline: none;
+}
+
+/* is-dragover: ドラッグ中のファイルが枠上にある間だけJSが付け外しするフラグ（CSS専用フック） */
+.notes-editor-image-dropzone.is-dragover {
+  border-color: var(--color-accent-primary);
+  background: var(--color-accent-primary-bg);
+}
+
+.notes-editor-image-file-input {
+  /* クリックは dropzone 本体（div）が click ハンドラ経由で input.click() を
+     呼ぶことで開くため、input 自体は非表示にする */
+  display: none;
+}
+
+.notes-editor-image-status {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+
+@media (max-width: 600px) {
+  .notes-editor-content {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+}
+
+/* --- 本文（リーダー）：.notes-entry-body（ブロック描画の共通スタイル）を、読み物向けの幅・書体に上書きする --- */
+.notes-reader-body {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 2;
+  color: var(--color-text-primary);
+}
+
+.notes-reader-body p {
+  margin: 0 0 1.5em;
+}
+
+/* --- エディタ：書き方の折りたたみ説明 --- */
+.notes-editor-help {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.notes-editor-help summary {
+  cursor: pointer;
+}
+
+.notes-editor-help pre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  background: var(--color-bg-mode-block);
+  border-radius: var(--radius-input);
 }
