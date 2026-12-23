@@ -1,50 +1,341 @@
 // ============================================================
 // 相場ノート：エントリーポイント（type="module"。2026-11 追加）
-// 通信なし。NOTES（notes-data.js）→ 描画 → 絞り込み／ハッシュ遷移の登録だけを行う。
+// 2026-12：学びの棚（復習ページ）を併合。data/notes.json（ノート）・data/notes_user.json（しおり・メモ）を
+// GitHub Raw から読み、追加・編集・削除・しおり・メモは Render の /notes/* へ書き込む。
+// 画面の状態（一覧・選択中・しおり・メモ）はここに集約し、描画は notes-render.js、通信は notes-api.js、
+// 編集モーダルは notes-editor.js に任せる。
 // ============================================================
-import { NOTES } from "./notes-data.js";
-import { FILTER_ALL, renderFilterBar, renderEntries, applyFilter } from "./notes-render.js";
+import {
+  loadNotesData, saveEntry, deleteEntry, setBookmark, setMemo, uploadImage,
+} from "./notes-api.js";
+import { prepareImageForUpload, IMAGE_MAX_BYTES } from "./notes-image.js";
+import { groupEntries, flattenGroups, upsertEntry, majorOf, minorOf } from "./notes-store.js";
+import { renderNav, renderReader, clearReader, renderEntryList } from "./notes-render.js";
+import { initEditor } from "./notes-editor.js";
+
+const ELEMENT_IDS = [
+  "notesTabRead", "notesTabBookmarks", "notesTabMemos",
+  "notesViewRead", "notesViewBookmarks", "notesViewMemos",
+  "notesUpdatedEl", "notesNavEl", "notesAddBtn",
+  "notesReaderSection", "notesLoadingOverlay", "notesEmptyEl",
+  "notesBreadcrumbEl", "notesTitleEl", "notesEditBtn", "notesBookmarkBtn", "notesMetaEl", "notesBodyEl",
+  "notesPrevBtn", "notesNextBtn",
+  "notesMemoEl", "notesMemoSaveBtn", "notesMemoStatusEl",
+  "notesBookmarkListEl", "notesBookmarkEmptyEl", "notesMemoListEl", "notesMemoListEmptyEl",
+];
+
+const HASH_PREFIX = "note-";
+const MEMO_PREVIEW_LENGTH = 60;
+const MEMO_STATUS_CLEAR_MS = 2500;
+
+const minorKey = (major, minor) => `${major}::${minor}`;
+
+// #note-xxx（共有・他ページからのリンク用）。学びの棚時代の #xxx（接頭辞なし）も受け付ける
+function entryIdFromHash() {
+  try {
+    return decodeURIComponent(location.hash.slice(1)).replace(new RegExp(`^${HASH_PREFIX}`), "");
+  } catch {
+    return "";
+  }
+}
 
 function init() {
-  const barEl = document.getElementById("notesFilterBar");
-  const listEl = document.getElementById("notesList");
-  const updatedEl = document.getElementById("notesUpdatedEl");
-  const emptyEl = document.getElementById("notesEmptyEl");
+  const els = Object.fromEntries(ELEMENT_IDS.map((id) => [id, document.getElementById(id)]));
   // html だけ古いままデプロイされた場合も例外で止めず、警告のみで終える
-  if (!barEl || !listEl || !updatedEl || !emptyEl) {
+  if (Object.values(els).some((el) => !el)) {
     console.warn("[notes] 必要な要素が見つかりません。pages/notes.html が最新か確認してください。");
     return;
   }
 
-  updatedEl.textContent = `最終更新 ${NOTES.updatedAt}`;
-  renderFilterBar(barEl, NOTES.categories);
-  const entryEls = renderEntries(listEl, NOTES.entries, NOTES.categories);
+  // ---- 状態 ----
+  let entries = [];
+  let updatedAt = "";
+  let bookmarks = [];
+  let memos = {};
+  let currentId = null;
+  let majors = new Map();   // groupEntries() の結果
+  let order = [];           // 目次の表示順に並べたノート（前へ／次へ用）
+  // 目次のアコーディオン開閉状態。再描画しても保持する（ノートを切り替えるたびに他が閉じ直されないように）。
+  // 中分類は大分類をまたいで重複しうるため "大分類::中分類" を複合キーにする。
+  const openMajors = new Set();
+  const openMinors = new Set();
 
-  const filter = (categoryId) => {
-    const count = applyFilter({ barEl, listEl, categoryId });
-    emptyEl.hidden = count > 0;
+  const findEntry = (id) => entries.find((e) => e.id === id);
+
+  // ---- 通信：通信関数の呼び出しごとにオーバーレイを表示し、try/finally で必ず非表示に戻す
+  //      （loadingOverlaySspec。呼び出し元はオーバーレイを操作しない） ----
+  const withLoading = (fn) => async (...args) => {
+    els.notesLoadingOverlay.classList.remove("hidden");
+    try {
+      return await fn(...args);
+    } finally {
+      els.notesLoadingOverlay.classList.add("hidden");
+    }
+  };
+  const api = {
+    load: withLoading(loadNotesData),
+    saveEntry: withLoading(saveEntry),
+    deleteEntry: withLoading(deleteEntry),
+    setBookmark: withLoading(setBookmark),
+    setMemo: withLoading(setMemo),
+    uploadImage: withLoading(uploadImage),
   };
 
-  // #note-xxx で個別のノートを開く（共有・他ページからのリンク用）。
-  // 絞り込みで隠れているときは「すべて」に戻してから開く。
-  const openFromHash = () => {
-    const entryId = decodeURIComponent(location.hash.slice(1)).replace(/^note-/, "");
-    const el = entryEls.get(entryId);
-    if (!el) return false;
-    if (el.hidden) filter(FILTER_ALL);
-    el.open = true;
-    el.scrollIntoView({ block: "start" });
-    return true;
+  // ---- 描画 ----
+  const readerEls = {
+    breadcrumbEl: els.notesBreadcrumbEl, titleEl: els.notesTitleEl,
+    metaEl: els.notesMetaEl, bodyEl: els.notesBodyEl,
   };
 
-  barEl.addEventListener("click", (event) => {
-    const btn = event.target.closest('[data-role="notes-filter"]');
-    if (btn) filter(btn.dataset.category);
+  function renderNavigation() {
+    const current = findEntry(currentId);
+    if (current) {
+      // 表示中のノートが属する大分類・中分類を開く（それ以外はユーザーの開閉操作を尊重する）
+      openMajors.add(current.major);
+      openMinors.add(minorKey(current.major, current.minor));
+    }
+    renderNav(els.notesNavEl, majors, {
+      openMajors, openMinors, currentId, bookmarks, minorKey,
+      onToggleMajor: (major) => {
+        if (!openMajors.delete(major)) openMajors.add(major);
+        renderNavigation();
+      },
+      onToggleMinor: (major, minor) => {
+        const key = minorKey(major, minor);
+        if (!openMinors.delete(key)) openMinors.add(key);
+        renderNavigation();
+      },
+      onSelect: (id) => showEntry(id),
+    });
+  }
+
+  function renderBookmarkButton() {
+    els.notesBookmarkBtn.toggleAttribute("data-bookmarked", bookmarks.includes(currentId));
+  }
+
+  function renderBookmarkList() {
+    const items = bookmarks.map(findEntry).filter(Boolean).map((entry) => ({ entry }));
+    els.notesBookmarkEmptyEl.classList.toggle("hidden", items.length > 0);
+    renderEntryList(els.notesBookmarkListEl, items, openFromList);
+  }
+
+  function renderMemoList() {
+    const items = entries
+      .filter((entry) => (memos[entry.id] || "").trim() !== "")
+      .map((entry) => {
+        const memo = memos[entry.id];
+        const previewText = memo.length > MEMO_PREVIEW_LENGTH ? `${memo.slice(0, MEMO_PREVIEW_LENGTH)}…` : memo;
+        return { entry, previewText };
+      });
+    els.notesMemoListEmptyEl.classList.toggle("hidden", items.length > 0);
+    renderEntryList(els.notesMemoListEl, items, openFromList);
+  }
+
+  // しおり一覧・メモ一覧から開く。先にタブを切り替えて本文エリアを可視化してから showEntry() する
+  // （逆順だと hidden のままで座標が取れず、スクロール位置がずれる）
+  function openFromList(id) {
+    switchTab("read");
+    showEntry(id);
+  }
+
+  function showEntry(id, { scroll = true } = {}) {
+    const entry = findEntry(id);
+    if (!entry) return;
+    currentId = id;
+    if (location.hash !== `#${HASH_PREFIX}${id}`) location.hash = `${HASH_PREFIX}${id}`;
+
+    els.notesEmptyEl.classList.add("hidden");
+    renderReader(readerEls, entry);
+    els.notesMemoEl.value = memos[id] || "";
+    els.notesMemoStatusEl.textContent = "";
+
+    const index = order.indexOf(entry);
+    els.notesPrevBtn.disabled = index <= 0;
+    els.notesNextBtn.disabled = index >= order.length - 1;
+    els.notesEditBtn.disabled = false;
+    els.notesBookmarkBtn.disabled = false;
+    els.notesMemoSaveBtn.disabled = false;
+
+    renderNavigation();
+    renderBookmarkButton();
+
+    // 目次クリック・前後移動時は、screening.js の showResults() 後のスクロールと同じ UX にする。
+    // 初回読み込み時は scroll:false を渡し、ページを開いた瞬間に勝手にスクロールしないようにする。
+    if (scroll) {
+      const offset = -10;
+      window.scrollTo({
+        top: els.notesReaderSection.getBoundingClientRect().top + window.pageYOffset + offset,
+        behavior: "smooth",
+      });
+    }
+  }
+
+  // ノート一覧が変わったとき（読み込み・追加・編集・削除）の再構成
+  function refreshAll() {
+    majors = groupEntries(entries);
+    order = flattenGroups(majors);
+    els.notesUpdatedEl.textContent = updatedAt ? `最終更新 ${updatedAt}` : "";
+    renderBookmarkList();
+    renderMemoList();
+
+    if (!findEntry(currentId)) currentId = order[0]?.id ?? null;
+    if (currentId) {
+      showEntry(currentId, { scroll: false });
+      return;
+    }
+    // ノートが1件も無い
+    renderNavigation();
+    clearReader(readerEls);
+    els.notesEmptyEl.classList.remove("hidden");
+    els.notesPrevBtn.disabled = true;
+    els.notesNextBtn.disabled = true;
+    els.notesEditBtn.disabled = true;
+    els.notesBookmarkBtn.disabled = true;
+    els.notesMemoSaveBtn.disabled = true;
+    els.notesMemoEl.value = "";
+    renderBookmarkButton();
+  }
+
+  function switchTab(tab) {
+    const views = {
+      read: [els.notesTabRead, els.notesViewRead],
+      bookmarks: [els.notesTabBookmarks, els.notesViewBookmarks],
+      memos: [els.notesTabMemos, els.notesViewMemos],
+    };
+    for (const [name, [tabBtn, viewEl]] of Object.entries(views)) {
+      tabBtn.toggleAttribute("data-current", name === tab);
+      viewEl.classList.toggle("hidden", name !== tab);
+    }
+    if (tab === "bookmarks") renderBookmarkList();
+    if (tab === "memos") renderMemoList();
+  }
+
+  // ---- しおり・メモ ----
+  async function toggleBookmark() {
+    if (!currentId) return;
+    const bookmarked = !bookmarks.includes(currentId);
+    const result = await api.setBookmark(currentId, bookmarked);
+    if (result.error) {
+      alert("しおりの更新に失敗しました：" + result.error);
+      return;
+    }
+    bookmarks = result.bookmarks;
+    renderNavigation();
+    renderBookmarkButton();
+    renderBookmarkList();
+  }
+
+  async function saveMemo() {
+    if (!currentId) return;
+    els.notesMemoStatusEl.textContent = "保存中…";
+    const result = await api.setMemo(currentId, els.notesMemoEl.value);
+    if (result.error) {
+      els.notesMemoStatusEl.textContent = "";
+      alert("メモの保存に失敗しました：" + result.error);
+      return;
+    }
+    memos = result.memos;
+    renderMemoList();
+    els.notesMemoStatusEl.textContent = "保存しました";
+    setTimeout(() => {
+      if (els.notesMemoStatusEl.textContent === "保存しました") els.notesMemoStatusEl.textContent = "";
+    }, MEMO_STATUS_CLEAR_MS);
+  }
+
+  // ---- 追加・編集・削除・画像（編集モーダルから呼ばれる） ----
+  const editor = initEditor({
+    getEntries: () => entries,
+
+    onSave: async (entry) => {
+      const result = await api.saveEntry(entry);
+      if (result.error) {
+        alert("ノートの保存に失敗しました：" + result.error);
+        return false;
+      }
+      entries = upsertEntry(entries, result.entry);
+      updatedAt = result.updatedAt ?? updatedAt;
+      currentId = result.entry.id;   // 保存したノートをそのまま開く（新規でも編集でも同じ場所に留まる）
+      refreshAll();
+      return true;
+    },
+
+    onDelete: async (entry) => {
+      const result = await api.deleteEntry(entry.id);
+      if (result.error) {
+        alert("ノートの削除に失敗しました：" + result.error);
+        return false;
+      }
+      entries = entries.filter((e) => e.id !== entry.id);
+      updatedAt = result.updatedAt ?? updatedAt;
+      // バックエンドの自動クリーンアップ結果に合わせ、ローカルのしおり・メモからも取り除く
+      bookmarks = bookmarks.filter((id) => id !== entry.id);
+      const { [entry.id]: _removed, ...restMemos } = memos;
+      memos = restMemos;
+      refreshAll();
+      return true;
+    },
+
+    onImage: async (file) => {
+      try {
+        const prepared = await prepareImageForUpload(file);
+        if (prepared.bytes > IMAGE_MAX_BYTES) {
+          return { error: `画像が大きすぎます（約${Math.round(prepared.bytes / 1024)}KB。上限 ${IMAGE_MAX_BYTES / 1024 / 1024}MB）。` };
+        }
+        const result = await api.uploadImage(prepared);
+        return result.error ? { error: result.error } : { path: result.path };
+      } catch (e) {
+        console.error("[notes] 画像の変換に失敗しました:", e);
+        return { error: "画像を変換できませんでした。別の画像でお試しください。" };
+      }
+    },
   });
-  window.addEventListener("hashchange", openFromHash);
+  if (!editor) {
+    console.warn("[notes] 編集モーダルの要素が見つかりません。pages/notes.html が最新か確認してください。");
+  }
 
-  filter(FILTER_ALL);
-  openFromHash();
+  // ---- イベント登録 ----
+  els.notesTabRead.addEventListener("click", () => switchTab("read"));
+  els.notesTabBookmarks.addEventListener("click", () => switchTab("bookmarks"));
+  els.notesTabMemos.addEventListener("click", () => switchTab("memos"));
+  els.notesBookmarkBtn.addEventListener("click", toggleBookmark);
+  els.notesMemoSaveBtn.addEventListener("click", saveMemo);
+  els.notesPrevBtn.addEventListener("click", () => {
+    const index = order.indexOf(findEntry(currentId));
+    if (index > 0) showEntry(order[index - 1].id);
+  });
+  els.notesNextBtn.addEventListener("click", () => {
+    const index = order.indexOf(findEntry(currentId));
+    if (index >= 0 && index < order.length - 1) showEntry(order[index + 1].id);
+  });
+  els.notesAddBtn.addEventListener("click", () => {
+    const current = findEntry(currentId);
+    editor?.open(null, { major: current?.major, minor: current?.minor });
+  });
+  els.notesEditBtn.addEventListener("click", () => editor?.open(findEntry(currentId)));
+  window.addEventListener("hashchange", () => {
+    const id = entryIdFromHash();
+    if (id !== currentId && findEntry(id)) {
+      switchTab("read");
+      showEntry(id);
+    }
+  });
+
+  // ---- 初期化：ノート本体としおり・メモは別ファイルのため、並行取得してから初期表示する ----
+  (async () => {
+    try {
+      const data = await api.load();
+      entries = data.entries.map((e) => ({ ...e, major: majorOf(e), minor: minorOf(e) }));
+      updatedAt = data.updatedAt;
+      bookmarks = data.bookmarks;
+      memos = data.memos;
+    } catch (e) {
+      console.error("[notes] ノートの読み込みに失敗しました:", e);
+      alert("ノートの読み込みに失敗しました。しばらくしてから再読み込みしてください。");
+    }
+    const hashId = entryIdFromHash();
+    if (findEntry(hashId)) currentId = hashId;
+    refreshAll();
+  })();
 }
 
 init();
