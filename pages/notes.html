@@ -13,7 +13,8 @@
   <!-- 本ページ固有のスタイルのみ、別ファイルへ分離する（style.css自体は変更しない） -->
   <link rel="stylesheet" href="../css/notes.css">
 
-  <!-- 表示内容は js/notes/notes-data.js の定数。通信は行わない（ES Modules のため file:// では開けない） -->
+  <!-- 表示内容は data/notes.json・data/notes_user.json（GitHub Raw から取得）。書き込みは Render の /notes/* 経由。
+       ES Modules のため file:// では開けない -->
   <script type="module" src="../js/notes/notes-main.js"></script>
 </head>
 
@@ -28,20 +29,193 @@
     </header>
 
     <!-- ============================
-         ノート一覧
-         ボタン・一覧の中身は notes-render.js が描画する（JS からは id・data-* で特定する）
+         表示モード切替（読む／しおり一覧／メモ一覧）
+         スクリーニングページの .mode-tabs と同じ「非アクティブ＝フラット」デザインに合わせるため、
+         .btn は使わず notes.css で個別にスタイルする（2026-12：学びの棚から移設）。
+         ボタン・一覧の中身は notes-render.js が描画する（JS からは id・data-* で特定する）。
     ============================ -->
-    <section class="card notes-card">
-      <h2>ノート</h2>
-      <p id="notesUpdatedEl" class="notes-hint"></p>
-
-      <nav id="notesFilterBar" class="notes-filter-bar" aria-label="テーマで絞り込む"></nav>
-
-      <div id="notesList" class="notes-list"></div>
-      <p id="notesEmptyEl" class="notes-hint" hidden>該当するノートはありません。</p>
-
-      <p class="notes-hint">他の投資家の見解を、自分用に要約・整理したメモです。事実の保証や売買の推奨ではなく、未検証の内容や、発信者どうしで矛盾する見解も含みます。取引前に必ず自分で確認してください。</p>
+    <section class="card notes-tabs-card">
+      <nav class="notes-tabs" role="tablist">
+        <button id="notesTabRead" class="notes-tab-btn" data-current>読む</button>
+        <button id="notesTabBookmarks" class="notes-tab-btn">しおり一覧</button>
+        <button id="notesTabMemos" class="notes-tab-btn">メモ一覧</button>
+      </nav>
     </section>
+
+    <!-- ============================
+         「読む」ビュー
+    ============================ -->
+    <div id="notesViewRead" class="notes-view">
+      <div class="notes-layout">
+
+        <!-- 目次（大分類 → 中分類 → 小分類） -->
+        <nav class="card notes-toc-card">
+          <h2>目次</h2>
+          <p id="notesUpdatedEl" class="notes-hint"></p>
+          <div id="notesNavEl"></div>
+          <button id="notesAddBtn" class="btn secondary small notes-add-btn">＋ 新規ノートを追加</button>
+        </nav>
+
+        <!-- 本文 -->
+        <section id="notesReaderSection" class="card notes-reader-card">
+
+          <div id="notesLoadingOverlay" class="loading-overlay hidden">
+            <div class="spinner"></div>
+            <p>読み込み中…</p>
+          </div>
+
+          <p id="notesEmptyEl" class="notes-hint hidden">ノートはまだありません。「＋ 新規ノートを追加」から作成できます。</p>
+
+          <div class="notes-reader-head">
+            <p id="notesBreadcrumbEl" class="notes-breadcrumb"></p>
+            <div class="notes-reader-headline">
+              <h2 id="notesTitleEl" class="notes-entry-heading"></h2>
+              <button id="notesEditBtn" class="btn ghost notes-edit-btn" title="このノートを編集">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+                     fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 20h9"/>
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                </svg>
+              </button>
+              <button id="notesBookmarkBtn" class="btn ghost notes-bookmark-btn" title="しおりを挟む">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+                     fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M6 2h12v20l-6-4-6 4V2Z"/>
+                </svg>
+              </button>
+            </div>
+            <p id="notesMetaEl" class="notes-meta"></p>
+          </div>
+
+          <article id="notesBodyEl" class="notes-entry-body notes-reader-body"></article>
+
+          <div class="notes-reader-foot">
+            <button id="notesPrevBtn" class="btn secondary small">← 前のノート</button>
+            <button id="notesNextBtn" class="btn secondary small">次のノート →</button>
+          </div>
+
+          <div class="notes-memo-block">
+            <h3>このノートのメモ</h3>
+            <textarea id="notesMemoEl" placeholder="気づいたことを書き留める…"></textarea>
+            <div class="notes-memo-actions">
+              <button id="notesMemoSaveBtn" class="btn primary small">メモを保存</button>
+              <span id="notesMemoStatusEl" class="notes-memo-status" aria-live="polite"></span>
+            </div>
+          </div>
+
+        </section>
+      </div>
+    </div>
+
+    <!-- ============================
+         ノートの追加・編集モーダル
+         既存の .modal（style.css）と似た構造だが、チャートモーダル専用の
+         id（#chartHeaderLeft 等）に依存させないため notes 専用に組む。
+    ============================ -->
+    <div id="notesEditorModal" class="notes-editor-modal hidden">
+      <div id="notesEditorBackdrop" class="notes-editor-backdrop"></div>
+      <div class="notes-editor-content">
+        <div class="notes-editor-header">
+          <h2 id="notesEditorHeadingEl">新規ノートを追加</h2>
+          <button id="notesEditorCloseBtn" class="btn ghost small" title="閉じる">✕</button>
+        </div>
+
+        <div class="notes-editor-body">
+          <label class="notes-editor-field">
+            <span>大分類</span>
+            <input id="notesEditorMajorInput" type="text" list="notesMajorOptions" placeholder="例：相場ノート">
+            <datalist id="notesMajorOptions"></datalist>
+          </label>
+
+          <label class="notes-editor-field">
+            <span>中分類</span>
+            <input id="notesEditorMinorInput" type="text" list="notesMinorOptions" placeholder="例：第1部　株式投資の基礎">
+            <datalist id="notesMinorOptions"></datalist>
+          </label>
+
+          <label class="notes-editor-field">
+            <span>小分類（タイトル）</span>
+            <input id="notesEditorTitleInput" type="text" placeholder="例：第1章　株ってそもそも何？">
+          </label>
+
+          <label class="notes-editor-field">
+            <span>発信者名（任意）</span>
+            <input id="notesEditorSourceNameInput" type="text" placeholder="例：○○さん（X）">
+          </label>
+
+          <label class="notes-editor-field">
+            <span>出典URL（任意・https のみ）</span>
+            <input id="notesEditorSourceUrlInput" type="text" placeholder="https://…">
+          </label>
+
+          <div class="notes-editor-field">
+            <span>画像を挿入</span>
+            <div id="notesEditorImageDropzone" class="notes-editor-image-dropzone" tabindex="0">
+              画像ファイルをドラッグ&amp;ドロップ、クリックして選択、またはこの枠をクリックして<br>Ctrl+V（Macは⌘+V）でクリップボードから貼り付け
+              <input id="notesEditorImageFileInput" type="file" accept="image/*" class="notes-editor-image-file-input">
+            </div>
+            <p id="notesEditorImageStatusEl" class="notes-editor-image-status" aria-live="polite"></p>
+          </div>
+
+          <label class="notes-editor-field">
+            <span>本文</span>
+            <textarea id="notesEditorBodyInput" rows="10" placeholder="1行＝1段落。書き方は下の「書き方」を参照"></textarea>
+          </label>
+
+          <details class="notes-editor-help">
+            <summary>書き方</summary>
+            <pre>通常の行　　　　　　　1行＝1段落
+- 項目　　　　　　　　箇条書き（連続する行）
+1. 手順　　　　　　　 番号付き手順（連続する行）
+| 見出し | 見出し |　表（連続する行。1行目が見出し）
+| 値 | 値 |
+![代替文](../assets/notes/x.png "キャプション")　画像（キャプションは省略可）
+[補足] 文　　　　　　補足
+[注意] 文　　　　　　未検証・注意
+\（行頭）　　　　　　上の記号を文字として書く</pre>
+          </details>
+
+          <div class="notes-editor-field">
+            <span>プレビュー</span>
+            <div id="notesEditorPreviewEl" class="notes-entry-body notes-editor-preview"></div>
+          </div>
+        </div>
+
+        <div class="notes-editor-footer">
+          <button id="notesEditorDeleteBtn" class="btn ghost notes-editor-delete-btn hidden">このノートを削除</button>
+          <div class="notes-editor-footer-right">
+            <button id="notesEditorCancelBtn" class="btn secondary">キャンセル</button>
+            <button id="notesEditorSaveBtn" class="btn primary">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================
+         「しおり一覧」ビュー
+    ============================ -->
+    <div id="notesViewBookmarks" class="notes-view hidden">
+      <section class="card notes-bookmarks-card">
+        <h2>しおり一覧</h2>
+        <p class="hint">しおりを挟んだノートの一覧です。タップするとそのノートを開きます。</p>
+        <div id="notesBookmarkListEl"></div>
+        <p id="notesBookmarkEmptyEl" class="notes-list-empty hidden">まだしおりはありません。「読む」タブで気になるノートにしおりを挟んでみましょう。</p>
+      </section>
+    </div>
+
+    <!-- ============================
+         「メモ一覧」ビュー
+    ============================ -->
+    <div id="notesViewMemos" class="notes-view hidden">
+      <section class="card notes-memos-card">
+        <h2>メモ一覧</h2>
+        <p class="hint">メモを書き込んだノートの一覧です。タップするとそのノートを開きます。</p>
+        <div id="notesMemoListEl"></div>
+        <p id="notesMemoListEmptyEl" class="notes-list-empty hidden">まだメモはありません。「読む」タブで気づいたことを書き留めてみましょう。</p>
+      </section>
+    </div>
+
+    <p class="notes-hint">他の投資家の見解を、自分用に要約・整理したメモです。事実の保証や売買の推奨ではなく、未検証の内容や、発信者どうしで矛盾する見解も含みます。取引前に必ず自分で確認してください。</p>
 
   </div>
 </body>
