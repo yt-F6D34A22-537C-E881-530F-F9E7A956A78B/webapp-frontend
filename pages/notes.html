@@ -54,6 +54,14 @@
           <p id="notesUpdatedEl" class="notes-hint"></p>
           <div id="notesNavEl"></div>
           <button id="notesAddBtn" class="btn secondary small notes-add-btn">＋ 新規ノートを追加</button>
+          <button id="notesReorderBtn" class="btn secondary small notes-reorder-btn">↕ 並び替え</button>
+          <div id="notesReorderBar" class="notes-reorder-bar hidden">
+            <p class="notes-hint">各行の ↑ ↓ で、同じ階層の中で順番を入れ替えます。「順番を保存」を押すと反映されます（大分類・中分類・ノートのすべてを並び替えできます）。</p>
+            <div class="notes-reorder-actions">
+              <button id="notesReorderSaveBtn" class="btn primary small">順番を保存</button>
+              <button id="notesReorderCancelBtn" class="btn secondary small">キャンセル</button>
+            </div>
+          </div>
         </nav>
 
         <!-- 本文 -->
