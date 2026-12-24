@@ -261,8 +261,8 @@
 }
 
 /* --- 目次（大分類 → 中分類 → ノート。アコーディオン、2026-09 変更）
-   デフォルトはすべて閉じており、アクティブなノートの大分類・中分類だけを
-   自動で開く（scripts.notes.ui.nav.accordion を参照）。
+   初期表示はすべて閉じており、目次でノートを選んだとき・保存したときだけ、
+   そのノートの大分類・中分類を自動で開く（scripts.notes.ui.toc を参照）。
    大分類・中分類の見出しはクリック可能な <button> とし、開閉状態は
    data-open（JSが付け外しするCSS専用フック。conventions.domHookAttributes
    に準拠）で表現する。 --- */
@@ -351,6 +351,100 @@
 .notes-add-btn {
   width: 100%;
   margin-top: 16px;
+}
+
+/* --- 並び替え（2026-12 追加）。並び替えモード中だけ、見出しボタンを .notes-nav-row で包んで
+   ↑ ↓ ボタンを横に並べる。余白・区切り線は、通常時に見出しボタンへ付けている指定を行（.notes-nav-row-*）へ
+   移し、見た目が変わらないようにしている。 --- */
+.notes-reorder-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.notes-reorder-bar {
+  margin-top: 16px;
+  padding: 10px 12px;
+  background: var(--color-bg-mode-block);
+  border: 1px dashed var(--color-border-input);
+  border-radius: var(--radius-input);
+}
+
+.notes-reorder-bar .notes-hint {
+  margin-bottom: 8px;
+}
+
+.notes-reorder-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.notes-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.notes-nav-row .notes-nav-major-title,
+.notes-nav-row .notes-nav-minor-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.notes-nav-row .notes-nav-major-title {
+  padding: 0 4px 0 0;
+  border-top: none;
+}
+
+.notes-nav-row-major {
+  margin: 20px 0 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.notes-nav-major:first-child .notes-nav-row-major {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.notes-nav-row-minor {
+  margin: 16px 0 6px;
+}
+
+.notes-nav-minor:first-child .notes-nav-row-minor {
+  margin-top: 0;
+}
+
+.notes-nav-move {
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.notes-nav-move-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-mode-block);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-input);
+  cursor: pointer;
+}
+
+.notes-nav-move-btn:hover:not(:disabled) {
+  color: var(--color-accent-primary);
+  border-color: var(--color-accent-primary);
+}
+
+.notes-nav-move-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .notes-nav-item {
