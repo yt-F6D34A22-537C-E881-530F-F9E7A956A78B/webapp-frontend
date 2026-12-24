@@ -6,10 +6,10 @@
 // 編集モーダルは notes-editor.js に任せる。
 // ============================================================
 import {
-  loadNotesData, saveEntry, deleteEntry, setBookmark, setMemo, uploadImage,
+  loadNotesData, saveEntry, deleteEntry, saveOrder, setBookmark, setMemo, uploadImage,
 } from "./notes-api.js";
 import { prepareImageForUpload, IMAGE_MAX_BYTES } from "./notes-image.js";
-import { groupEntries, flattenGroups, upsertEntry, majorOf, minorOf } from "./notes-store.js";
+import { groupEntries, flattenGroups, upsertEntry, moveInOrder, majorOf, minorOf } from "./notes-store.js";
 import { renderNav, renderReader, clearReader, renderEntryList } from "./notes-render.js";
 import { initEditor } from "./notes-editor.js";
 
@@ -17,6 +17,7 @@ const ELEMENT_IDS = [
   "notesTabRead", "notesTabBookmarks", "notesTabMemos",
   "notesViewRead", "notesViewBookmarks", "notesViewMemos",
   "notesUpdatedEl", "notesNavEl", "notesAddBtn",
+  "notesReorderBtn", "notesReorderBar", "notesReorderSaveBtn", "notesReorderCancelBtn",
   "notesReaderSection", "notesLoadingOverlay", "notesEmptyEl",
   "notesBreadcrumbEl", "notesTitleEl", "notesEditBtn", "notesBookmarkBtn", "notesMetaEl", "notesBodyEl",
   "notesPrevBtn", "notesNextBtn",
@@ -59,6 +60,9 @@ function init() {
   // 中分類は大分類をまたいで重複しうるため "大分類::中分類" を複合キーにする。
   const openMajors = new Set();
   const openMinors = new Set();
+  // 並び替えモード中の下書き（並べ替え後の entries）。null なら通常表示。
+  // 「順番を保存」を押すまで、画面上だけで入れ替える（1回の操作ごとにコミットしないため。dataFlow.notes.commitFrequency を参照）。
+  let reorderDraft = null;
 
   const findEntry = (id) => entries.find((e) => e.id === id);
 
@@ -76,6 +80,7 @@ function init() {
     load: withLoading(loadNotesData),
     saveEntry: withLoading(saveEntry),
     deleteEntry: withLoading(deleteEntry),
+    saveOrder: withLoading(saveOrder),
     setBookmark: withLoading(setBookmark),
     setMemo: withLoading(setMemo),
     uploadImage: withLoading(uploadImage),
@@ -87,15 +92,18 @@ function init() {
     metaEl: els.notesMetaEl, bodyEl: els.notesBodyEl,
   };
 
-  function renderNavigation() {
+  // reveal=true のときだけ、表示中のノートが属する大分類・中分類を開く（ノートを選んだ・保存した直後）。
+  // 初期表示と、見出しの開閉操作による再描画では開かない（初期表示はすべて閉じた状態にする。
+  // 開閉操作で開き直すと、表示中のノートの分類を閉じられなくなるため）。
+  function renderNavigation({ reveal = false } = {}) {
     const current = findEntry(currentId);
-    if (current) {
-      // 表示中のノートが属する大分類・中分類を開く（それ以外はユーザーの開閉操作を尊重する）
+    if (reveal && current) {
       openMajors.add(current.major);
       openMinors.add(minorKey(current.major, current.minor));
     }
-    renderNav(els.notesNavEl, majors, {
+    renderNav(els.notesNavEl, reorderDraft ? groupEntries(reorderDraft) : majors, {
       openMajors, openMinors, currentId, bookmarks, minorKey,
+      reorder: reorderDraft ? { onMove: moveInDraft } : null,
       onToggleMajor: (major) => {
         if (!openMajors.delete(major)) openMajors.add(major);
         renderNavigation();
@@ -138,7 +146,9 @@ function init() {
     showEntry(id);
   }
 
-  function showEntry(id, { scroll = true } = {}) {
+  function showEntry(id, { scroll = true, reveal = true } = {}) {
+    // 並び替え中は表示するノートを切り替えない（目次の行クリック・前後移動・ハッシュ遷移を無視する）
+    if (reorderDraft) return;
     const entry = findEntry(id);
     if (!entry) return;
     currentId = id;
@@ -156,7 +166,7 @@ function init() {
     els.notesBookmarkBtn.disabled = false;
     els.notesMemoSaveBtn.disabled = false;
 
-    renderNavigation();
+    renderNavigation({ reveal });
     renderBookmarkButton();
 
     // 目次クリック・前後移動時は、screening.js の showResults() 後のスクロールと同じ UX にする。
@@ -171,7 +181,8 @@ function init() {
   }
 
   // ノート一覧が変わったとき（読み込み・追加・編集・削除）の再構成
-  function refreshAll() {
+  // reveal：保存後など、表示中のノートの分類を目次で開きたいときだけ true にする（初期表示は false）
+  function refreshAll({ reveal = false } = {}) {
     majors = groupEntries(entries);
     order = flattenGroups(majors);
     els.notesUpdatedEl.textContent = updatedAt ? `最終更新 ${updatedAt}` : "";
@@ -180,7 +191,7 @@ function init() {
 
     if (!findEntry(currentId)) currentId = order[0]?.id ?? null;
     if (currentId) {
-      showEntry(currentId, { scroll: false });
+      showEntry(currentId, { scroll: false, reveal });
       return;
     }
     // ノートが1件も無い
@@ -194,6 +205,47 @@ function init() {
     els.notesMemoSaveBtn.disabled = true;
     els.notesMemoEl.value = "";
     renderBookmarkButton();
+  }
+
+  // ---- 並び替え（大分類・中分類・ノート。同じ階層の中で ↑ ↓ により入れ替える） ----
+  function moveInDraft(target, direction) {
+    reorderDraft = moveInOrder(reorderDraft, target, direction);
+    renderNavigation();
+  }
+
+  function setReorderMode(on) {
+    els.notesReorderBar.classList.toggle("hidden", !on);
+    els.notesReorderBtn.classList.toggle("hidden", on);
+    els.notesAddBtn.classList.toggle("hidden", on);
+  }
+
+  function startReorder() {
+    if (entries.length === 0) return;
+    reorderDraft = [...entries];
+    setReorderMode(true);
+    els.notesEditBtn.disabled = true;
+    renderNavigation();
+  }
+
+  function stopReorder() {
+    reorderDraft = null;
+    setReorderMode(false);
+    refreshAll();   // 目次と表示中のノートを通常の状態へ戻す（編集ボタンの有効化もここで行われる）
+  }
+
+  async function saveReorder() {
+    const ids = reorderDraft.map((e) => e.id);
+    const changed = ids.some((id, i) => id !== entries[i].id);
+    if (changed) {
+      const result = await api.saveOrder(ids);
+      if (result.error) {
+        alert("並び順の保存に失敗しました：" + result.error);
+        return;   // 並び替えモードのまま残し、やり直せるようにする
+      }
+      entries = reorderDraft;
+      updatedAt = result.updatedAt ?? updatedAt;
+    }
+    stopReorder();
   }
 
   function switchTab(tab) {
@@ -255,7 +307,7 @@ function init() {
       entries = upsertEntry(entries, result.entry);
       updatedAt = result.updatedAt ?? updatedAt;
       currentId = result.entry.id;   // 保存したノートをそのまま開く（新規でも編集でも同じ場所に留まる）
-      refreshAll();
+      refreshAll({ reveal: true });
       return true;
     },
 
@@ -307,6 +359,9 @@ function init() {
     const index = order.indexOf(findEntry(currentId));
     if (index >= 0 && index < order.length - 1) showEntry(order[index + 1].id);
   });
+  els.notesReorderBtn.addEventListener("click", startReorder);
+  els.notesReorderSaveBtn.addEventListener("click", saveReorder);
+  els.notesReorderCancelBtn.addEventListener("click", stopReorder);
   els.notesAddBtn.addEventListener("click", () => {
     const current = findEntry(currentId);
     editor?.open(null, { major: current?.major, minor: current?.minor });

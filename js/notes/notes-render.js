@@ -98,53 +98,83 @@ function createNavToggle({ className, label, sizePx, isOpen, onClick }) {
  * @param {{openMajors: Set<string>, openMinors: Set<string>, currentId: string|null, bookmarks: string[],
  *          minorKey: (major: string, minor: string) => string,
  *          onToggleMajor: (major: string) => void, onToggleMinor: (major: string, minor: string) => void,
- *          onSelect: (entryId: string) => void}} options
+ *          onSelect: (entryId: string) => void,
+ *          reorder?: {onMove: (target: object, direction: "up"|"down") => void}|null}} options
+ *        reorder を渡すと並び替えモードになり、各行に ↑ ↓ ボタンを付ける（同じ階層の中で入れ替える）。
  */
 export function renderNav(navEl, majors, options) {
   const { openMajors, openMinors, currentId, bookmarks, minorKey, onToggleMajor, onToggleMinor, onSelect } = options;
+  const reorder = options.reorder ?? null;
   const fragment = document.createDocumentFragment();
 
-  for (const [major, minors] of majors) {
+  // 並び替えモード用の ↑ ↓。端（先頭の↑・末尾の↓）は無効にする。クリックが行の選択・開閉に伝わらないようにする
+  const createMoveButtons = (target, index, count) => {
+    const make = (direction, label, disabled) => {
+      const button = createEl("button", {
+        className: "notes-nav-move-btn", text: label,
+        attrs: { type: "button", "aria-label": direction === "up" ? "1つ前へ" : "1つ後ろへ" },
+      });
+      button.disabled = disabled;
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        reorder.onMove(target, direction);
+      });
+      return button;
+    };
+    return createEl("span", { className: "notes-nav-move" }, [
+      make("up", "↑", index === 0), make("down", "↓", index === count - 1),
+    ]);
+  };
+  // 見出しボタン＋↑↓を横並びの行にする（通常時は見出しボタンをそのまま返し、DOM を変えない）
+  const withMoveButtons = (toggle, rowClassName, target, index, count) =>
+    reorder
+      ? createEl("div", { className: `notes-nav-row ${rowClassName}` }, [toggle, createMoveButtons(target, index, count)])
+      : toggle;
+
+  const majorList = [...majors];
+  majorList.forEach(([major, minors], majorIndex) => {
     const majorOpen = openMajors.has(major);
     const majorBody = createEl("div", { className: "notes-nav-major-body" });
     if (majorOpen) majorBody.setAttribute("data-open", "");
 
-    for (const [minor, entries] of minors) {
+    const minorList = [...minors];
+    minorList.forEach(([minor, entries], minorIndex) => {
       const minorOpen = openMinors.has(minorKey(major, minor));
       const minorBody = createEl("div", { className: "notes-nav-minor-body" });
       if (minorOpen) minorBody.setAttribute("data-open", "");
 
-      for (const entry of entries) {
+      entries.forEach((entry, entryIndex) => {
         const item = createEl("div", {
           className: "notes-nav-item",
           attrs: { "data-entry-id": entry.id },
         }, [
           createEl("span", { className: "notes-nav-item-bookmark" }),
           createEl("span", { text: entry.title }),
+          ...(reorder ? [createMoveButtons({ level: "entry", id: entry.id }, entryIndex, entries.length)] : []),
         ]);
         if (entry.id === currentId) item.setAttribute("data-current", "");
         if (bookmarks.includes(entry.id)) item.setAttribute("data-bookmarked", "");
         item.addEventListener("click", () => onSelect(entry.id));
         minorBody.append(item);
-      }
+      });
 
       majorBody.append(createEl("div", { className: "notes-nav-minor" }, [
-        createNavToggle({
+        withMoveButtons(createNavToggle({
           className: "notes-nav-minor-title", label: minor, sizePx: 11, isOpen: minorOpen,
           onClick: () => onToggleMinor(major, minor),
-        }),
+        }), "notes-nav-row-minor", { level: "minor", major, minor }, minorIndex, minorList.length),
         minorBody,
       ]));
-    }
+    });
 
     fragment.append(createEl("div", { className: "notes-nav-major" }, [
-      createNavToggle({
+      withMoveButtons(createNavToggle({
         className: "notes-nav-major-title", label: major, sizePx: 13, isOpen: majorOpen,
         onClick: () => onToggleMajor(major),
-      }),
+      }), "notes-nav-row-major", { level: "major", major }, majorIndex, majorList.length),
       majorBody,
     ]));
-  }
+  });
   navEl.replaceChildren(fragment);
 }
 

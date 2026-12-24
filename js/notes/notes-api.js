@@ -120,6 +120,9 @@ export const saveEntry = (entry) => requestWithSecret("POST", "/notes/entry", en
 export const deleteEntry = (entryId) =>
   requestWithSecret("DELETE", `/notes/entry?entry_id=${encodeURIComponent(entryId)}`);
 
+/** 並び順の保存。ids は新しい順に並べた全ノートの id。成功時 { status, updatedAt } */
+export const saveOrder = (ids) => requestWithSecret("POST", "/notes/order", { ids });
+
 /** しおりの追加／解除。成功時 { status, bookmarks } */
 export const setBookmark = (entryId, bookmarked) =>
   requestWithSecret("POST", "/notes/bookmark", { entry_id: entryId, bookmarked });
