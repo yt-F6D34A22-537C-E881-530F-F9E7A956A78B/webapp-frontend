@@ -563,6 +563,11 @@ const COLUMNS = {
   dateChangeRate: { label: "値上がり率", align: "num", format: r => formatSignedPercent(r.値上がり率) },
   dateTodayClose: { label: "終値", align: "num", format: r => r.当日終値.toLocaleString() },   // ヘッダーラベルは呼び出し側で当日日付ラベルに差し替える
   datePrevClose:  { label: "前日終値", align: "num", format: r => r.前日終値.toLocaleString() },
+  // 2026-12 追加：出来高・売買代金（ratio モードの同名列と同じ表示〔toLocaleString()によるカンマ区切り〕）。
+  // ただし date_ranking は出来高が欠損した銘柄もランキングに含める（null になり得る）ため、
+  // ratio モードの列定義（ratioVolume・ratioTradingValue）は流用せず、欠損時に「-」を表示する専用の定義にしている。
+  dateVolume:       { label: "出来高", align: "num", format: r => formatOrDash(r.出来高, v => v.toLocaleString()) },
+  dateTradingValue: { label: "売買代金", align: "num", format: r => formatOrDash(r.売買代金, v => v.toLocaleString()) },
 
   // --- block モード（超大口検出） ---
   blockDetectCount: { label: "検出件数", align: "num", format: r => r.検出件数 },
@@ -689,7 +694,7 @@ function buildCsvHeaders(mode, label, compareDateList = []) {
 
   if (mode === "date" || mode === "dateDown") {
     // dateDown は同一データキー r.値上がり率（符号付き騰落率）を使い、列名のみ差し替える
-    return ["コード", "銘柄名", "市場区分", "時価総額（円）", mode === "dateDown" ? "値下がり率" : "値上がり率", `${label}終値`, "前日終値"];
+    return ["コード", "銘柄名", "市場区分", "時価総額（円）", mode === "dateDown" ? "値下がり率" : "値上がり率", `${label}終値`, "前日終値", "出来高", "売買代金"];
   }
 
   if (mode === "block") {
@@ -794,7 +799,9 @@ function buildCsvRow(r, mode, compareDateList = []) {
       r.時価総額 ?? "",
       formatSignedPercent(r.値上がり率),
       r.当日終値,
-      r.前日終値
+      r.前日終値,
+      r.出来高 ?? "",       // 2026-12 追加。欠損（null）は空欄。カンマ区切りにしない生数値（他モードと同じ方針）
+      r.売買代金 ?? ""
     ].map(String);
   }
 
@@ -2346,6 +2353,8 @@ function updateTableHeader(mode, label = "", compareFromLabel = "", compareDateL
       col(COLUMNS.dateChangeRate, { label: mode === "dateDown" ? "値下がり率" : COLUMNS.dateChangeRate.label }),
       col(COLUMNS.dateTodayClose, { label: `${label}終値` }),   // ヘッダーのみ当日日付ラベルへ差し替え
       COLUMNS.datePrevClose,
+      COLUMNS.dateVolume,
+      COLUMNS.dateTradingValue,
     ]);
     stickyThead.innerHTML = html;
     bodyThead.innerHTML   = html;
@@ -3067,6 +3076,8 @@ function showResults(results, mode, compareDateList = currentCompareDateList, tb
         COLUMNS.dateChangeRate,
         COLUMNS.dateTodayClose,
         COLUMNS.datePrevClose,
+        COLUMNS.dateVolume,
+        COLUMNS.dateTradingValue,
       ], r);
     }
 
