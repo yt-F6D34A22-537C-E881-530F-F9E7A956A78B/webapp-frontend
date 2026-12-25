@@ -140,8 +140,10 @@ export function renderNav(navEl, majors, options) {
     const minorList = [...minors];
     minorList.forEach(([minor, entries], minorIndex) => {
       const minorOpen = openMinors.has(minorKey(major, minor));
-      const minorBody = createEl("div", { className: "notes-nav-minor-body" });
-      if (minorOpen) minorBody.setAttribute("data-open", "");
+      // 中分類が空（任意。2026-12）のノートは、中分類の見出し・開閉を作らず、大分類の直下に置く
+      const hasMinor = minor !== "";
+      const minorBody = hasMinor ? createEl("div", { className: "notes-nav-minor-body" }) : majorBody;
+      if (hasMinor && minorOpen) minorBody.setAttribute("data-open", "");
 
       entries.forEach((entry, entryIndex) => {
         const item = createEl("div", {
@@ -158,13 +160,15 @@ export function renderNav(navEl, majors, options) {
         minorBody.append(item);
       });
 
-      majorBody.append(createEl("div", { className: "notes-nav-minor" }, [
-        withMoveButtons(createNavToggle({
-          className: "notes-nav-minor-title", label: minor, sizePx: 11, isOpen: minorOpen,
-          onClick: () => onToggleMinor(major, minor),
-        }), "notes-nav-row-minor", { level: "minor", major, minor }, minorIndex, minorList.length),
-        minorBody,
-      ]));
+      if (hasMinor) {
+        majorBody.append(createEl("div", { className: "notes-nav-minor" }, [
+          withMoveButtons(createNavToggle({
+            className: "notes-nav-minor-title", label: minor, sizePx: 11, isOpen: minorOpen,
+            onClick: () => onToggleMinor(major, minor),
+          }), "notes-nav-row-minor", { level: "minor", major, minor }, minorIndex, minorList.length),
+          minorBody,
+        ]));
+      }
     });
 
     fragment.append(createEl("div", { className: "notes-nav-major" }, [
@@ -180,7 +184,7 @@ export function renderNav(navEl, majors, options) {
 
 /** 本文エリア（パンくず・タイトル・出典・本文）を描画する。source は任意（章由来のノートには無い）。 */
 export function renderReader(els, entry) {
-  els.breadcrumbEl.textContent = `${entry.major} / ${entry.minor}`;
+  els.breadcrumbEl.textContent = entry.minor ? `${entry.major} / ${entry.minor}` : entry.major;
   els.titleEl.textContent = entry.title;
 
   const meta = [];
@@ -218,7 +222,7 @@ export function renderEntryList(listEl, items, onSelect) {
       className: "notes-list-item",
       attrs: { "data-entry-id": entry.id },
     }, [
-      createEl("div", { className: "notes-list-item-path", text: `${entry.major} / ${entry.minor}` }),
+      createEl("div", { className: "notes-list-item-path", text: entry.minor ? `${entry.major} / ${entry.minor}` : entry.major }),
       createEl("div", { className: "notes-list-item-title", text: entry.title }),
       ...(previewText ? [createEl("div", { className: "notes-list-item-preview", text: previewText })] : []),
     ]);

@@ -48,7 +48,7 @@ export function initEditor(handlers) {
     const majors = [...new Set(entries.map((e) => e.major))];
     const selectedMajor = els.notesEditorMajorInput.value.trim();
     const minors = [...new Set(
-      entries.filter((e) => !selectedMajor || e.major === selectedMajor).map((e) => e.minor)
+      entries.filter((e) => !selectedMajor || e.major === selectedMajor).map((e) => e.minor).filter(Boolean)
     )];
     const toOption = (value) => createEl("option", { attrs: { value } });
     els.notesMajorOptions.replaceChildren(...majors.map(toOption));
@@ -86,8 +86,9 @@ export function initEditor(handlers) {
     const sourceUrl = els.notesEditorSourceUrlInput.value.trim();
     const blocks = parseMarkup(els.notesEditorBodyInput.value);
 
-    if (!major || !minor || !title || blocks.length === 0) {
-      return { error: "大分類・中分類・小分類（タイトル）・本文は必須です。" };
+    // 中分類は任意（空なら、目次では大分類の直下に表示される）
+    if (!major || !title || blocks.length === 0) {
+      return { error: "大分類・小分類（タイトル）・本文は必須です。" };
     }
     if (sourceUrl && !toSafeHttpsUrl(sourceUrl)) {
       return { error: "出典URLは https:// で始まるURLにしてください。" };

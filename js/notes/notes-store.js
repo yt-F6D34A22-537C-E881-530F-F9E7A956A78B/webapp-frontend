@@ -2,12 +2,12 @@
 // 相場ノート：データの整形（2026-12 追加。DOM・通信なしの純粋関数）
 // ============================================================
 
-// major / minor が未設定の旧データへの後方互換用ラベル（学びの棚の groupChaptersForNav と同じ扱い）
+// major が未設定の旧データへの後方互換用ラベル（学びの棚の groupChaptersForNav と同じ扱い）
 const FALLBACK_MAJOR = "分類未設定";
-const FALLBACK_MINOR = "（中分類なし）";
 
 export const majorOf = (entry) => entry.major || FALLBACK_MAJOR;
-export const minorOf = (entry) => entry.minor || FALLBACK_MINOR;
+// 中分類は任意（2026-12）。無い場合は空文字のまま扱い、目次では大分類の直下にノートを表示する
+export const minorOf = (entry) => entry.minor ?? "";
 
 /**
  * ノート配列を「大分類 → 中分類 → ノート[]」のネストした Map に組み替える。
