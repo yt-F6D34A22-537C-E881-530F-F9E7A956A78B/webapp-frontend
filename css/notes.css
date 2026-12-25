@@ -348,6 +348,12 @@
   padding-left: 14px;
 }
 
+/* 中分類のないノート（2026-12）は、中分類の中身を介さず大分類の直下に置かれるため、
+   中分類の下のノートと同じ位置になるよう左に余白を付ける */
+.notes-nav-major-body > .notes-nav-item {
+  margin-left: 12px;
+}
+
 .notes-add-btn {
   width: 100%;
   margin-top: 16px;
